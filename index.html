@@ -124,7 +124,7 @@
   .game-header {
     width: 100%;
     max-width: 440px;
-    padding: 16px 20px 8px;
+    padding: 40px 20px 8px;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -601,7 +601,7 @@
     } else {
       // 极端情况未加载成功，用备用提示 (但平台通常已加载)
       console.warn("onCredamoEndTrialFinish not found, but data ready:", fullCsv);
-      alert("数据准备完毕，即将跳转问卷。若未跳转请手动关闭。");
+      
       // 有些环境可能需要延时跳转? Credamo 会自动处理，这里仅保险。
     }
     
