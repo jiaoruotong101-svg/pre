@@ -1,0 +1,711 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>操作水平测试 | 公平感知预实验</title>
+
+<!-- 引入 Credamo 平台必需的 jsPsych 核心与插件 (使用平台内部静态资源，确保加载稳定) -->
+<script src="/jspsych/static/jspsych@7.1.2.js"></script>
+<script src="/jspsych/static/plugin-html-keyboard-response@1.1.0.js"></script>
+<link href="/jspsych/static/jspsych.css" rel="stylesheet" type="text/css" />
+<!-- Credamo 数据上报插件：提供 onCredamoEndTrialFinish 函数 -->
+<script src="/jspsych/static/credamo-jspsych.min.js"></script>
+
+<style>
+  /* 移除外部字体依赖，使用系统级安全字体，提升加载稳定性 */
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none; /* 避免移动端长按菜单干扰，但不影响按钮文本选择 */
+  }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    background: #F8F8F6;
+    font-family: system-ui, -apple-system, 'Segoe UI', 'Noto Sans', 'Roboto', sans-serif;
+    color: #2C2B29;
+    overflow: hidden;
+    touch-action: none;  /* 防止触摸时页面滑动，保持游戏专注 */
+  }
+
+  #app {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+  }
+
+  /* 屏幕切换 */
+  .screen {
+    display: none;
+    width: 100%;
+    height: 100%;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 28px 24px;
+    animation: fadeIn 0.3s ease;
+    position: relative;
+  }
+  .screen.active {
+    display: flex;
+  }
+  @keyframes fadeIn {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  /* 封面样式 (原海洋风格) */
+  #screen-cover {
+    background: linear-gradient(170deg, #061825 0%, #0c3058 55%, #1a6080 100%);
+    overflow: hidden;
+    padding: 0;
+  }
+  .cover-content {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    z-index: 1;
+    position: relative;
+    width: 100%;
+    height: 100%;
+    padding: 40px 32px;
+  }
+  .cover-fish-emoji {
+    font-size: 92px;
+    animation: fishBob 3.2s ease-in-out infinite;
+    filter: drop-shadow(0 10px 28px rgba(0,0,0,0.5));
+    margin-bottom: 20px;
+  }
+  @keyframes fishBob {
+    0%,100%{ transform: translateY(0) rotate(-4deg); }
+    50%{ transform: translateY(-16px) rotate(4deg); }
+  }
+  .cover-title {
+    font-size: 28px;
+    font-weight: 800;
+    color: #fff;
+    letter-spacing: 0.04em;
+    text-shadow: 0 2px 24px rgba(0,0,0,0.6);
+    margin-bottom: 8px;
+  }
+  .cover-sub {
+    font-size: 13px;
+    color: rgba(255,255,255,0.6);
+    letter-spacing: 0.1em;
+    margin-bottom: 40px;
+    text-align: center;
+  }
+  .cover-btn {
+    padding: 18px 60px;
+    background: #FF8C00;
+    color: #fff;
+    border: none;
+    border-radius: 50px;
+    font-family: inherit;
+    font-size: 18px;
+    font-weight: 700;
+    cursor: pointer;
+    box-shadow: 0 8px 32px rgba(255,140,0,0.5);
+    letter-spacing: 0.12em;
+    transition: transform 0.15s, background 0.2s;
+  }
+  .cover-btn:active { transform: scale(0.96); background: #e67e00; }
+
+  /* 测试界面组件 */
+  .game-header {
+    width: 100%;
+    max-width: 440px;
+    padding: 16px 20px 8px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+  }
+  .timer-display {
+    font-family: monospace;
+    font-size: 32px;
+    font-weight: 600;
+    color: #FF8C00;
+    letter-spacing: 2px;
+  }
+  .status-pill {
+    padding: 6px 14px;
+    border-radius: 30px;
+    font-size: 12px;
+    font-weight: 700;
+    background: #FFFFFF;
+    color: #6B6860;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+  }
+  .status-pill.in-zone {
+    background: rgba(52,199,89,0.2);
+    color: #1e9e3e;
+  }
+
+  .gauge-area {
+    flex: 1;
+    width: 100%;
+    max-width: 440px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 0 20px;
+    gap: 24px;
+  }
+  .gauge-track {
+    width: 100%;
+    height: 60px;
+    background: #FFFFFF;
+    border-radius: 16px;
+    position: relative;
+    overflow: hidden;
+    box-shadow: 0 2px 12px rgba(0,0,0,0.06);
+  }
+  .gauge-green {
+    position: absolute;
+    top: 0;
+    height: 100%;
+    background: linear-gradient(180deg, #34C759, #2DB34A);
+    border-radius: 8px;
+    opacity: 0.85;
+    transition: left 0.05s linear;
+  }
+  .gauge-needle {
+    position: absolute;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    width: 5px;
+    height: 52px;
+    background: #FF8C00;
+    border-radius: 3px;
+    box-shadow: 0 0 10px rgba(255,140,0,0.6);
+    transition: left 0.05s linear;
+  }
+
+  .capture-section {
+    width: 100%;
+  }
+  .capture-pct {
+    font-family: monospace;
+    font-size: 14px;
+    font-weight: 600;
+    color: #FF8C00;
+  }
+  .capture-track {
+    width: 100%;
+    height: 14px;
+    background: #FFFFFF;
+    border-radius: 10px;
+    overflow: hidden;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+  }
+  .capture-fill {
+    height: 100%;
+    border-radius: 10px;
+    background: linear-gradient(90deg, #FFB347, #FF8C00);
+    transition: width 0.08s linear;
+  }
+
+  .hold-area {
+    width: 100%;
+    max-width: 440px;
+    padding: 0 20px 30px;
+    flex-shrink: 0;
+  }
+  .hold-btn {
+    width: 100%;
+    height: 80px;
+    background: #FFFFFF;
+    border: 3px solid #EFEFED;
+    border-radius: 20px;
+    font-size: 20px;
+    font-weight: 700;
+    color: #B0ADA8;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+    transition: all 0.1s ease;
+    font-family: inherit;
+    touch-action: manipulation;
+  }
+  .hold-btn.pressed {
+    background: #FF8C00;
+    border-color: #FF8C00;
+    color: white;
+    box-shadow: 0 6px 18px rgba(255,140,0,0.4);
+    transform: scale(0.97);
+  }
+
+  /* 开始覆盖层 */
+  .start-overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(248,248,246,0.5);
+    backdrop-filter: blur(4px);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    z-index: 60;
+    border-radius: 32px;
+  }
+  .start-overlay.hidden {
+    display: none;
+  }
+  .btn {
+    display: block;
+    width: 100%;
+    max-width: 260px;
+    padding: 14px 20px;
+    background: #FF8C00;
+    color: white;
+    border: none;
+    border-radius: 50px;
+    font-size: 16px;
+    font-weight: 700;
+    cursor: pointer;
+    font-family: inherit;
+    margin-top: 24px;
+    transition: 0.2s;
+    text-align: center;
+  }
+  .btn:active { transform: scale(0.96); background: #e67e00; }
+  .divider {
+    width: 40px;
+    height: 3px;
+    background: #FF8C00;
+    border-radius: 2px;
+    margin: 16px auto;
+  }
+
+  /* 结果屏幕 */
+  #screen-result {
+    text-align: center;
+  }
+  #res-desc {
+    font-size: 15px;
+    line-height: 1.6;
+    margin-bottom: 20px;
+    padding: 0 12px;
+  }
+  .submit-btn {
+    background: #FF8C00;
+    margin-top: 12px;
+    width: 80%;
+    max-width: 260px;
+  }
+  .submit-btn:disabled {
+    background: #c0c0c0;
+    transform: none;
+    opacity: 0.6;
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <!-- 封面屏 -->
+  <div class="screen active" id="screen-cover">
+    <div class="cover-content">
+      <div class="cover-fish-emoji">🎣</div>
+      <div class="cover-title">操作水平测试</div>
+      <div class="cover-sub">基于算法公平性感知研究的预实验</div>
+      <button class="cover-btn" id="startCoverBtn">开始体验</button>
+    </div>
+  </div>
+
+  <!-- 测试主屏 -->
+  <div class="screen" id="screen-test">
+    <div class="start-overlay" id="start-overlay">
+      <h2 style="font-size:20px; margin-bottom:8px;">🎯 精准控力挑战</h2>
+      <p style="font-size:14px; color:#6B6860; text-align:center; padding:0 30px;">长按底部按钮发力，<br>让指针尽量停留在绿色区域内</p>
+      <button class="btn" id="beginTestBtn">开始 10 秒体验</button>
+    </div>
+
+    <div class="game-header">
+      <div>
+        <div class="timer-display" id="timer">10</div>
+        <div style="font-size:11px; color:#B0ADA8;">剩余时间</div>
+      </div>
+      <div class="status-pill" id="status">准备中</div>
+    </div>
+
+    <div class="gauge-area">
+      <div class="gauge-track">
+        <div class="gauge-green" id="green-zone" style="width:12%; left:40%;"></div>
+        <div class="gauge-needle" id="needle" style="left:50%;"></div>
+      </div>
+
+      <div class="capture-section">
+        <div style="display:flex; justify-content:space-between; margin-bottom:8px;">
+          <span style="font-size:13px; font-weight:600; color:#6B6860;">捕获进度</span>
+          <span class="capture-pct" id="pct-text">0%</span>
+        </div>
+        <div class="capture-track">
+          <div class="capture-fill" id="capture-fill" style="width:0%"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="hold-area">
+      <button class="hold-btn" id="hold-btn">
+        <span>⚡ 长按发力</span>
+        <span style="font-size:14px;">🎣</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- 结果屏 + 数据提交 -->
+  <div class="screen" id="screen-result">
+    <div style="font-size:64px; margin-bottom:16px;" id="res-icon">🎣</div>
+    <h2 id="res-title">体验已完成</h2>
+    <div class="divider"></div>
+    <p id="res-desc" style="font-size:15px; color:#6B6860; text-align:center; line-height:1.6; margin-bottom:12px;"></p>
+    <button class="btn submit-btn" id="submitResultBtn">下一步请返回，继续问卷</button>
+  </div>
+</div>
+
+<script>
+  // ---------- 游戏状态 ----------
+  const GameState = {
+    needle: 50,           // 指针位置 (%)
+    green: 40,           // 绿区左边界 (%)
+    greenW: 9,          // 绿区宽度固定 15%
+    progress: 0,         // 捕获进度 0-100
+    isPressing: false,
+    timeLeft: 10,         // 倒计时秒数
+    targetGreen: 40,
+    active: false,       // 测试是否进行中（计时器与动画运行标志）
+    timers: { gameInterval: null, countdownInterval: null },
+    submitted: false,    // 防止重复提交
+    finalProgress: 0,
+    successFlag: false
+  };
+
+  // DOM 元素
+  const screenCover = document.getElementById('screen-cover');
+  const screenTest = document.getElementById('screen-test');
+  const screenResult = document.getElementById('screen-result');
+  const startOverlay = document.getElementById('start-overlay');
+  const holdBtn = document.getElementById('hold-btn');
+  const needleEl = document.getElementById('needle');
+  const greenZoneEl = document.getElementById('green-zone');
+  const captureFill = document.getElementById('capture-fill');
+  const pctText = document.getElementById('pct-text');
+  const timerEl = document.getElementById('timer');
+  const statusEl = document.getElementById('status');
+  const submitBtn = document.getElementById('submitResultBtn');
+
+  // 辅助函数: 切换屏幕
+  function showScreen(screenId) {
+    screenCover.classList.remove('active');
+    screenTest.classList.remove('active');
+    screenResult.classList.remove('active');
+    if (screenId === 'cover') screenCover.classList.add('active');
+    if (screenId === 'test') screenTest.classList.add('active');
+    if (screenId === 'result') screenResult.classList.add('active');
+  }
+
+  // 清理所有游戏循环
+  function clearGameTimers() {
+    if (GameState.timers.gameInterval) {
+      clearInterval(GameState.timers.gameInterval);
+      GameState.timers.gameInterval = null;
+    }
+    if (GameState.timers.countdownInterval) {
+      clearInterval(GameState.timers.countdownInterval);
+      GameState.timers.countdownInterval = null;
+    }
+  }
+
+  // 停止测试 (主动结束，不论成功/时间到)
+  function stopTestAndShowResult(earlySuccess = false) {
+    if (!GameState.active) return;
+    GameState.active = false;
+    clearGameTimers();
+    
+    // 记录最终数据
+    GameState.finalProgress = Math.min(100, Math.floor(GameState.progress));
+    GameState.successFlag = (GameState.progress >= 100);
+    
+    // 更新结果界面文案
+    const resIcon = document.getElementById('res-icon');
+    const resTitle = document.getElementById('res-title');
+    const resDesc = document.getElementById('res-desc');
+    
+    resIcon.textContent = '🎣';
+    resTitle.textContent = '体验已完成';
+    resDesc.innerHTML = `<span style="font-size:17px; font-weight:600; color:#2C2B29;">保持指针在绿区内</span><br><br><span style="font-size:14px; color:#6B6860; letter-spacing:0.04em;">系统将在第2次热身完成后 根据您的表现 为您匹配搭档进行正式实验</span>`;
+    
+    // 切换到结果界面
+    showScreen('result');
+  }
+
+  // 游戏物理帧更新 (每帧刷新UI)
+  function updateGameFrame() {
+    if (!GameState.active) return;
+    
+    // 1. 指针移动逻辑 (按压上升，否则下降)
+    if (GameState.isPressing) {
+      GameState.needle += 1.65;   // 发力上升速度
+    } else {
+      GameState.needle -= 0.85;   // 自然回落速度
+    }
+    // 边界钳制 2% ~ 98%
+    GameState.needle = Math.min(98, Math.max(2, GameState.needle));
+    
+    // 2. 绿区游走 (随机目标 + 平滑移动)
+    if (Math.random() < 0.055) {
+      // 随机目标范围 10% ~ 70% 确保绿区完整显示在表盘内 (因为宽度15%)
+      let newTarget = Math.random() * 55 + 12;
+      GameState.targetGreen = newTarget;
+    }
+    // 平滑追踪
+    GameState.green += (GameState.targetGreen - GameState.green) * 0.09;
+    GameState.green = Math.min(85, Math.max(2, GameState.green));
+    
+    // 3. 碰撞检测: 指针是否在绿区内部 [green, green+greenW]
+    const inZone = (GameState.needle >= GameState.green && GameState.needle <= (GameState.green + GameState.greenW));
+    if (inZone && GameState.active) {
+      // 在区域内增加捕获进度 (每帧增加)
+      GameState.progress = Math.min(100, GameState.progress + 0.8);
+    }
+    
+    // 4. 更新UI
+    needleEl.style.left = GameState.needle + '%';
+    greenZoneEl.style.left = GameState.green + '%';
+    const fillPercent = Math.floor(GameState.progress);
+    captureFill.style.width = fillPercent + '%';
+    pctText.textContent = fillPercent + '%';
+    
+    // 状态提示
+    if (inZone) {
+      statusEl.textContent = '✓ 保持中';
+      statusEl.classList.add('in-zone');
+    } else {
+      statusEl.textContent = '⚠ 偏离区域';
+      statusEl.classList.remove('in-zone');
+    }
+
+  }
+
+  // 开始倒计时与游戏主循环
+  function beginTest() {
+    if (GameState.active) return;
+    // 重置所有状态
+    GameState.needle = 50;
+    GameState.green = 40;
+    GameState.targetGreen = 42;
+    GameState.progress = 0;
+    GameState.isPressing = false;
+    GameState.timeLeft = 10;
+    GameState.active = true;
+    GameState.submitted = false;
+    GameState.successFlag = false;
+    GameState.finalProgress = 0;
+    
+    // 重置UI
+    timerEl.textContent = '10';
+    captureFill.style.width = '0%';
+    pctText.textContent = '0%';
+    needleEl.style.left = '50%';
+    greenZoneEl.style.left = '40%';
+    statusEl.textContent = '⚡ 开始发力';
+    statusEl.classList.remove('in-zone');
+    
+    // 移除按压样式
+    holdBtn.classList.remove('pressed');
+    
+    // 清理之前残留定时器
+    clearGameTimers();
+    
+    // 启动游戏帧循环 (约60fps 但为了流畅与手感，使用50ms)
+    GameState.timers.gameInterval = setInterval(() => {
+      updateGameFrame();
+    }, 50);
+    
+    // 倒计时 (每秒)
+    GameState.timers.countdownInterval = setInterval(() => {
+      if (!GameState.active) return;
+      if (GameState.timeLeft <= 1) {
+        // 倒计时结束
+        if (GameState.active) {
+          clearInterval(GameState.timers.countdownInterval);
+          GameState.timers.countdownInterval = null;
+          stopTestAndShowResult(false);
+        }
+      } else {
+        GameState.timeLeft--;
+        timerEl.textContent = GameState.timeLeft;
+      }
+    }, 1000);
+  }
+  
+  // ---------- 触摸/鼠标 事件绑定 (长按发力) ----------
+  function onPressStart(e) {
+    if (!GameState.active) return;
+    e.preventDefault();
+    GameState.isPressing = true;
+    holdBtn.classList.add('pressed');
+  }
+  
+  function onPressEnd(e) {
+    if (!GameState.active) return;
+    e.preventDefault();
+    GameState.isPressing = false;
+    holdBtn.classList.remove('pressed');
+  }
+  
+  // 绑定长按交互 (兼容鼠标+触摸)
+  function bindHoldEvents() {
+    holdBtn.addEventListener('mousedown', onPressStart);
+    window.addEventListener('mouseup', onPressEnd);
+    holdBtn.addEventListener('touchstart', onPressStart, { passive: false });
+    window.addEventListener('touchend', onPressEnd);
+    // 避免移动端长按选中菜单
+    holdBtn.addEventListener('contextmenu', (e) => e.preventDefault());
+  }
+  
+  // ---------- 提交数据到 Credamo 平台 ----------
+  function submitDataToCredamo() {
+    if (GameState.submitted) return;
+    GameState.submitted = true;
+    
+    // 最终进度 (已经存在)
+    const finalProgressVal = GameState.successFlag ? 100 : GameState.finalProgress;
+    const isSuccess = GameState.successFlag;
+    // 额外记录实验完成时间戳
+    const timestamp = new Date().toISOString();
+    
+    // 构造 CSV 格式数据 (符合 jsPsych 风格，便于见数后台解析)
+    // 字段: progress, success, timestamp
+    const csvHeader = "progress,success,timestamp\n";
+    const csvRow = `${finalProgressVal},${isSuccess},${timestamp}`;
+    const fullCsv = csvHeader + csvRow;
+    
+    // 调用 Credamo 提供的数据上报函数
+    if (typeof onCredamoEndTrialFinish === 'function') {
+      onCredamoEndTrialFinish(fullCsv);
+    } else {
+      // 极端情况未加载成功，用备用提示 (但平台通常已加载)
+      console.warn("onCredamoEndTrialFinish not found, but data ready:", fullCsv);
+      alert("数据准备完毕，即将跳转问卷。若未跳转请手动关闭。");
+      // 有些环境可能需要延时跳转? Credamo 会自动处理，这里仅保险。
+    }
+    
+    // 禁用提交按钮，避免二次调用
+    if (submitBtn) submitBtn.disabled = true;
+    submitBtn.textContent = '✓ 已提交，跳转中...';
+  }
+  
+  // 初始化结果界面的提交按钮事件
+  function initSubmitButton() {
+    if (submitBtn) {
+      // 移除原有监听，防止重复绑定
+      const newBtn = submitBtn.cloneNode(true);
+      submitBtn.parentNode.replaceChild(newBtn, submitBtn);
+      window.submitBtn = newBtn;
+      newBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        if (GameState.submitted) return;
+        // 确保测试已经停止 (界面在result时游戏已结束)
+        submitDataToCredamo();
+      });
+    }
+  }
+  
+  // 封面开始按钮 + 覆盖层“开始测试”
+  function bindStartEvents() {
+    const coverStartBtn = document.getElementById('startCoverBtn');
+    const overlayStartBtn = document.getElementById('beginTestBtn');
+    
+    const startHandler = () => {
+      // 切换到测试屏幕，显示覆盖层(等待用户点开始)
+      showScreen('test');
+      // 保证覆盖层可见 (重置准备)
+      startOverlay.classList.remove('hidden');
+      // 重置游戏数据 (确保未激活)
+      if (GameState.active) {
+        clearGameTimers();
+        GameState.active = false;
+      }
+      GameState.isPressing = false;
+      holdBtn.classList.remove('pressed');
+    };
+    
+    coverStartBtn.addEventListener('click', startHandler);
+    overlayStartBtn.addEventListener('click', () => {
+      // 隐藏覆盖层，正式开始实验
+      startOverlay.classList.add('hidden');
+      // 重置状态再开始 (保证干净)
+      if (GameState.active) {
+        clearGameTimers();
+        GameState.active = false;
+      }
+      // 重置进度等
+      GameState.needle = 50;
+      GameState.green = 40;
+      GameState.targetGreen = 42;
+      GameState.progress = 0;
+      GameState.timeLeft = 10;
+      GameState.isPressing = false;
+      GameState.submitted = false;
+      GameState.active = false;
+      // 刷新UI
+      needleEl.style.left = '50%';
+      greenZoneEl.style.left = '40%';
+      captureFill.style.width = '0%';
+      pctText.textContent = '0%';
+      timerEl.textContent = '10';
+      statusEl.textContent = '⚡ 准备就绪';
+      statusEl.classList.remove('in-zone');
+      holdBtn.classList.remove('pressed');
+      // 正式启动测试
+      beginTest();
+    });
+  }
+  
+  // 确保页面禁止滚动及意外触摸导致页面缩放
+  function preventPageScroll() {
+    document.body.addEventListener('touchmove', function(e) {
+      // 只有游戏进行中且触摸点在按钮或者滑块区域则阻止，但不干扰全局 (实际为了实验专注)
+      if (GameState.active && e.target.closest('.hold-btn')) {
+        e.preventDefault();
+      }
+    }, { passive: false });
+    // 阻止双指缩放 (不影响体验)
+    document.addEventListener('gesturestart', function(e) { e.preventDefault(); });
+  }
+  
+  // 页面初始化
+  function init() {
+    bindHoldEvents();
+    bindStartEvents();
+    initSubmitButton();
+    preventPageScroll();
+    // 确保初始未激活状态，且覆盖层可见（刚进入展示封面）
+    GameState.active = false;
+    clearGameTimers();
+    // 初始封面可见，测试屏未激活
+    showScreen('cover');
+    // 如果用户意外刷新或返回，保证未提交状态，提交按钮可用
+    GameState.submitted = false;
+  }
+  
+  // 启动
+  init();
+</script>
+</body>
+</html>
